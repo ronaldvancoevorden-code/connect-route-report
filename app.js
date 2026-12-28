@@ -89,31 +89,80 @@
     say(`${items.length} item(s) found. Untick what you do not need, then create the report.`);
   }
 
-  async function toJpeg(blob) {
-    const bmp = await createImageBitmap(blob);
-    const k = Math.min(1, 1800 / bmp.width);
+  // box = [x, y, width, height] as fractions of the source picture.
+  async function toJpeg(bmp, box) {
+    const [x, y, w, h] = box;
+    const sw = Math.floor(bmp.width * w), sh = Math.floor(bmp.height * h);
+    const k = Math.min(1, 1800 / sw);
     const c = document.createElement('canvas');
-    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.width = Math.round(sw * k); c.height = Math.round(sh * k);
     const g = c.getContext('2d');
     g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
-    g.drawImage(bmp, 0, 0, c.width, c.height);
+    g.drawImage(bmp, Math.round(bmp.width * x), Math.round(bmp.height * y), sw, sh, 0, 0, c.width, c.height);
     const out = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9));
     return { data: new Uint8Array(await out.arrayBuffer()), width: c.width, height: c.height };
   }
 
-  async function viewPicture(view) {
-    try { return await toJpeg(await call(`${core()}views/${view.id}/image`, { binary: true })); }
+  // Multi-pane layout: 3D on the top half, panorama bottom left, map bottom right.
+  async function toPictures(blob, small) {
+    const bmp = await createImageBitmap(blob);
+    const boxes = $('nomap').checked ? [[0, 0, 1, 0.498], [0, 0.502, 0.498, 0.498]] : [[0, 0, 1, 1]];
+    const out = [];
+    for (const box of boxes) out.push(Object.assign(await toJpeg(bmp, box), { small }));
+    return out;
+  }
+
+  async function viewPictures(view) {
+    try { return await toPictures(await call(`${core()}views/${view.id}/image`, { binary: true }), false); }
     catch (e) {
       log('Full image not available: ' + e.message);
-      if (!view.thumbnail) return null;
-      try { return Object.assign(await toJpeg(await call(view.thumbnail, { binary: true })), { small: true }); }
-      catch (e2) { log('Thumbnail not available: ' + e2.message); return null; }
+      if (!view.thumbnail) return [];
+      try { return await toPictures(await call(view.thumbnail, { binary: true }), true); }
+      catch (e2) { log('Thumbnail not available: ' + e2.message); return []; }
     }
   }
 
-  async function readView(id) {
+  async function readView(id, withPictures = true) {
     const view = await call(`${core()}views/${id}`);
-    return { view, markups: view.markups || [], picture: await viewPicture(view) };
+    const markups = view.markups || [];
+    return { view, markups, fresh: markups, pictures: withPictures ? await viewPictures(view) : [] };
+  }
+
+  async function topicViews(topic) {
+    const ctx = `trn:2:tc:${region.region}:projects:${project.id}`;
+    const q = new URLSearchParams({ projectId: project.id, issueId: topic.guid, contextId: ctx, filter: 'true', detail: 'false' });
+    return call(`${core()}views?${q}`);
+  }
+
+  // A saved view also contains the annotations drawn for earlier topics. Identify each
+  // annotation by its shape, position and text, ignoring its id and colour.
+  const signature = m => JSON.stringify(m, (k, v) =>
+    ['markupId', 'id', 'color'].includes(k) ? undefined : typeof v === 'number' ? Math.round(v) : v);
+
+  // Walks all topics in creation order (also unticked ones) and keeps only new annotations.
+  async function removeCarriedOver(data) {
+    const order = items.filter(i => i.kind === 'topic').map(i => i.topic)
+      .sort((a, b) => String(a.creation_date).localeCompare(String(b.creation_date)));
+    const chosen = new Map(data.filter(d => d.topic).map(d => [d.topic.guid, d]));
+    const seen = new Set();
+    let left = chosen.size, gap = false;
+    for (const t of order) {
+      if (!left) break;
+      const entry = chosen.get(t.guid);
+      let views = entry ? entry.views : [];
+      if (!entry) {
+        say(`Checking earlier topic ${t.server_assigned_id || t.title}…`);
+        try { views = []; for (const v of await topicViews(t)) views.push(await readView(v.id, false)); }
+        catch (e) { gap = true; }
+      } else {
+        left--;
+        if (gap) entry.problems.push('Een eerder topic kon niet worden gelezen; controleer de meetwaarden');
+      }
+      for (const x of views) {
+        x.fresh = x.markups.filter(m => { const s = signature(m); if (seen.has(s)) return false; seen.add(s); return true; });
+        if (entry) log(`${t.server_assigned_id || t.title}: ${x.markups.length} annotations in view, ${x.fresh.length} new`);
+      }
+    }
   }
 
   async function collect(it) {
@@ -124,9 +173,7 @@
     try { out.comments = await bcfList(`topics/${t.guid}/comments`); }
     catch (e) { out.problems.push('Comments could not be read'); }
     try {
-      const ctx = `trn:2:tc:${region.region}:projects:${project.id}`;
-      const q = new URLSearchParams({ projectId: project.id, issueId: t.guid, contextId: ctx, filter: 'true', detail: 'false' });
-      for (const v of await call(`${core()}views?${q}`)) out.views.push(await readView(v.id));
+      for (const v of await topicViews(t)) out.views.push(await readView(v.id));
     } catch (e) { out.problems.push('Saved view or annotations could not be read'); }
     return out;
   }
@@ -140,6 +187,7 @@
       say(`Reading ${i + 1} of ${chosen.length}: ${it.label}`);
       data.push(await collect(it));
     }
+    await removeCarriedOver(data);
     say('Building the Word document…');
     const logo = new Uint8Array(await (await fetch('logo.png')).arrayBuffer());
     const fields = Object.fromEntries(new FormData($('form')));
@@ -150,7 +198,7 @@
     a.hidden = false;
     a.download = `Routeverkenning ${String(project.name || 'project').replace(/[^\p{L}\p{N} _.-]/gu, '')} ${new Date().toISOString().slice(0, 10)}.docx`;
     a.click();
-    const missing = data.filter(d => d.problems.length || !d.views.length || d.views.some(v => !v.picture || v.picture.small)).length;
+    const missing = data.filter(d => d.problems.length || !d.views.length || d.views.some(v => !v.pictures.length || v.pictures[0].small)).length;
     say(`Report ready (${data.length} items).` + (missing ? ` Check ${missing} item(s): missing or low-resolution data.` : ''));
   }
 

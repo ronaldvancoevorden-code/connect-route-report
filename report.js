@@ -94,9 +94,9 @@
     items.forEach((it, i) => {
       const t = it.topic, left = [P(it.title, { bold: true }), P('')], right = [];
       if (t && t.description) left.push(P(t.description), P(''));
-      const notes = it.views.flatMap(x => describe(x.markups));
+      const notes = describe(it.views.flatMap(x => x.fresh));
       notes.forEach(s => left.push(P(s)));
-      if (!notes.length && !it.problems.length) left.push(P('Geen annotaties opgeslagen.', { italics: true }));
+      if (!notes.length && !it.problems.length) left.push(P(it.views.some(x => x.markups.length) ? 'Geen nieuwe annotaties bij dit topic.' : 'Geen annotaties opgeslagen.', { italics: true }));
       for (const c of it.comments) left.push(P(''), P(`Opmerking (${date(c.date)}):`, { size: 18 }), P(c.comment || '', { size: 18 }));
       if (t) {
         left.push(P(''));
@@ -105,13 +105,15 @@
       }
       it.problems.forEach(s => left.push(P('LET OP: ' + s, { color: 'C00000', size: 18 })));
       for (const x of it.views) {
-        if (!x.picture) { right.push(P('LET OP: geen foto beschikbaar', { color: 'C00000' })); continue; }
-        const k = Math.min(430 / x.picture.width, 620 / x.picture.height);
-        right.push(centre(img(x.picture.data, Math.round(x.picture.width * k), Math.round(x.picture.height * k), 'jpg')), P(''));
-        if (x.picture.small) right.push(P('Alleen een lage resolutie beschikbaar.', { size: 16, color: 'C00000' }));
+        if (!x.pictures.length) { right.push(P('LET OP: geen foto beschikbaar', { color: 'C00000' })); continue; }
+        for (const pic of x.pictures) {
+          const k = Math.min(430 / pic.width, 620 / pic.height);
+          right.push(centre(img(pic.data, Math.round(pic.width * k), Math.round(pic.height * k), 'jpg')), P(''));
+        }
+        if (x.pictures[0].small) right.push(P('Alleen een lage resolutie beschikbaar.', { size: 16, color: 'C00000' }));
       }
       if (!right.length) right.push(P('Geen opgeslagen view.', { italics: true }));
-      rows.push(new d.TableRow({ children: [cell(505, [P(i + 1 + '.', { bold: true })]), cell(3240, left), cell(6755, right)] }));
+      rows.push(new d.TableRow({ cantSplit: true, children: [cell(505, [P(i + 1 + '.', { bold: true })]), cell(3240, left), cell(6755, right)] }));
     });
     children.push(table([505, 3240, 6755], rows), P('Meetwaarden zijn berekend uit de opgeslagen meetpunten in Trimble Connect.', { size: 16, color: '595959' }));
 
