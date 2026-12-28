@@ -170,6 +170,8 @@
         if (tokenWaiter) { tokenWaiter(value); tokenWaiter = null; }
       }
     }, 30000);
+    // Connect only shows a project extension in the left menu after it registers one.
+    await api.ui.setMenu({ title: 'Route Report', icon: new URL('icon.png', location.href).href, command: 'route_report' });
     project = await (api.project.getProject || api.project.getCurrentProject).call(api.project);
     region = await findRegion();
     const key = 'routeReport.' + project.id;
