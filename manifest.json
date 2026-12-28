@@ -1,0 +1,8 @@
+{
+  "title": "Route Report",
+  "url": "https://YOUR-GITHUB-HOST/YOUR-REPO/index.html",
+  "icon": "https://YOUR-GITHUB-HOST/YOUR-REPO/icon.png",
+  "description": "Create a route survey report (Word) from BCF topics and view annotations",
+  "extensionType": ["project"],
+  "enabled": true
+}

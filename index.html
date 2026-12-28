@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Route Report</title>
+<style>
+body{font:14px/1.45 "Open Sans",Segoe UI,Arial,sans-serif;margin:0;padding:16px;color:#252a2e;max-width:760px}
+h1{font-size:18px;margin:0 0 8px}fieldset{border:1px solid #d0d4d9;border-radius:4px;margin:0 0 12px;padding:10px}
+label{display:block;margin:4px 0}input[type=text],textarea{width:100%;box-sizing:border-box;padding:5px;border:1px solid #b7bcc2;border-radius:3px;font:inherit}
+.grid{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:6px}
+button{background:#0063a3;color:#fff;border:0;border-radius:3px;padding:8px 14px;font:inherit;cursor:pointer;margin-right:6px}button:disabled{background:#9aa3ab;cursor:default}
+#list{max-height:260px;overflow:auto}#list label{margin:2px 0}
+#status{margin:10px 0;font-weight:600}pre{background:#f1f2f4;padding:8px;font-size:12px;white-space:pre-wrap;max-height:200px;overflow:auto}
+</style>
+</head>
+<body>
+<h1>Route survey report</h1>
+<fieldset><legend>Transport details (printed on page 1)</legend>
+<form id="form">
+<label>Client <input type="text" name="client"></label>
+<label>Carrier <input type="text" name="carrier"></label>
+<label>From <input type="text" name="from"></label>
+<label>Via <input type="text" name="via"></label>
+<label>To <input type="text" name="to"></label>
+<label>Loaded: length (m), width (m), height (m), mass (t)</label>
+<div class="grid"><input type="text" name="l1" aria-label="Loaded length"><input type="text" name="w1" aria-label="Loaded width"><input type="text" name="h1" aria-label="Loaded height"><input type="text" name="m1" aria-label="Loaded mass"></div>
+<label>Unloaded: length (m), width (m), height (m), mass (t)</label>
+<div class="grid"><input type="text" name="l0" aria-label="Unloaded length"><input type="text" name="w0" aria-label="Unloaded width"><input type="text" name="h0" aria-label="Unloaded height"><input type="text" name="m0" aria-label="Unloaded mass"></div>
+<label>Load description <input type="text" name="load"></label>
+<label>Survey date <input type="text" name="date"></label>
+<label>Surveyor's advice <textarea name="advice" rows="2"></textarea></label>
+</form>
+</fieldset>
+<fieldset><legend>Content</legend>
+<label><input type="checkbox" id="concept" checked> Mark as CONCEPT (not verified)</label>
+<label><input type="checkbox" id="unlinked"> Also include saved views that are not linked to a topic</label>
+<button id="load" disabled>1. Load topics</button>
+<button id="make" disabled>2. Create Word report</button>
+<div id="list"></div>
+</fieldset>
+<div id="status" role="status">Connecting to Trimble Connect…</div>
+<p><a id="download" hidden>Download the report (if it did not start by itself)</a></p>
+<details><summary>Diagnostics</summary><pre id="log"></pre></details>
+<script src="vendor/trimbleconnect.workspace.api.js"></script>
+<script src="vendor/docx.iife.js"></script>
+<script src="report.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
